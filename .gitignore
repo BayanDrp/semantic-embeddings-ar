@@ -1,0 +1,13 @@
+# Raw/downloaded datasets (large, not for git)
+data/raw/
+
+# Generated cache
+data/processed/cache.npz
+
+# Runtime outputs
+outputs/checkpoints/
+outputs/curves/
+
+# Python
+__pycache__/
+*.pyc
