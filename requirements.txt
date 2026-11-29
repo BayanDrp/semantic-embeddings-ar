@@ -1,0 +1,7 @@
+torch
+numpy
+pyyaml
+tokenizers
+camel-tools
+pytest
+tqdm
