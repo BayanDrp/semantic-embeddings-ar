@@ -1,8 +1,9 @@
 # Raw/downloaded datasets (large, not for git)
 data/raw/
 
-# Generated cache
+# Generated cache and tokenizer
 data/processed/cache.npz
+data/processed/tokenizer.json
 
 # Runtime outputs
 outputs/checkpoints/
