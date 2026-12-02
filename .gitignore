@@ -8,6 +8,7 @@ data/processed/tokenizer.json
 # Runtime outputs
 outputs/checkpoints/
 outputs/curves/
+outputs/results.json
 
 # Python
 __pycache__/

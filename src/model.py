@@ -87,14 +87,24 @@ class TinyGPT(nn.Module):
         )
         self.register_buffer("causal_mask", mask, persistent=False)
 
-    def forward(self, input_ids: Tensor, feat: Any | None = None) -> Tensor:
-        batch, time = input_ids.shape
+    def _forward(
+        self,
+        input_ids: Tensor,
+        feat: Any | None,
+        ablate: bool,
+    ) -> Tensor:
+        _, time = input_ids.shape
 
         if time > self.cfg.ctx:
             raise ValueError(f"sequence length {time} exceeds ctx {self.cfg.ctx}")
 
         positions = torch.arange(time, device=input_ids.device).unsqueeze(0)
-        x = self.emb(input_ids, feat)
+
+        if ablate and hasattr(self.emb, "ablated"):
+            x = self.emb.ablated(input_ids, feat)
+        else:
+            x = self.emb(input_ids, feat)
+
         x = self.emb_drop(x + self.pos(positions))
 
         mask = self.causal_mask[:time, :time]
@@ -102,6 +112,13 @@ class TinyGPT(nn.Module):
             x = block(x, mask)
 
         return self.lm_head(self.final_norm(x))
+
+    def forward(self, input_ids: Tensor, feat: Any | None = None) -> Tensor:
+        return self._forward(input_ids, feat, ablate=False)
+
+    def ablated(self, input_ids: Tensor, feat: Any | None = None) -> Tensor:
+        """Forward pass with the fixed embedding prefix zeroed out."""
+        return self._forward(input_ids, feat, ablate=True)
 
 
 def build_model(cfg: Config, mode: str = "structured") -> TinyGPT:
