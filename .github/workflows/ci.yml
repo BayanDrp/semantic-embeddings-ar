@@ -36,6 +36,15 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Cache CamelTools data
+        uses: actions/cache@v4
+        with:
+          path: ~/.camel_tools
+          key: camel-tools-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+
+      - name: Install CamelTools data
+        run: camel_data -i light
+
       - name: Compile check
         run: python -m compileall -q src scripts tests
 
