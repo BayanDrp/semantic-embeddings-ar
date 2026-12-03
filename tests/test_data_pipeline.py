@@ -3,9 +3,10 @@ import numpy as np
 from src.dataset import make_loaders, write_cache
 
 
-def test_validation_split_is_disjoint(tmp_path) -> None:
+def test_validation_split_is_token_separated(tmp_path) -> None:
     cache = tmp_path / "cache.npz"
     n = 500
+    ctx = 16
     rng = np.random.default_rng(0)
 
     write_cache(
@@ -17,15 +18,17 @@ def test_validation_split_is_disjoint(tmp_path) -> None:
 
     train_loader, val_loader = make_loaders(
         cache,
-        ctx=16,
+        ctx=ctx,
         batch_size=8,
         val_fraction=0.1,
         seed=1,
     )
 
-    train_indices = set(train_loader.dataset.indices)
-    val_indices = set(val_loader.dataset.indices)
+    train_dataset = train_loader.dataset
+    val_dataset = val_loader.dataset
 
-    assert train_indices.isdisjoint(val_indices)
-    assert len(train_indices) + len(val_indices) == n - 16
-    assert len(val_indices) > 0
+    assert train_dataset.start == 0
+    assert val_dataset.start == train_dataset.end
+    assert val_dataset.end == n
+    assert len(train_dataset) + len(val_dataset) == n - 2 * ctx
+    assert len(val_dataset) > 0

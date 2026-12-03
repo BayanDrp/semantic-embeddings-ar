@@ -5,7 +5,7 @@ from typing import Any, Iterable
 
 import numpy as np
 import torch
-from torch.utils.data import DataLoader, Dataset, Subset
+from torch.utils.data import DataLoader, Dataset
 
 CACHE_KEYS = ("input_ids", "feat", "word_start", "vocab")
 
@@ -26,7 +26,9 @@ def write_cache(
         feat_array = feat_array.reshape(-1, 1)
 
     if not (len(ids_array) == len(feat_array) == len(start_array)):
-        raise ValueError("input_ids, feat, and word_start must have the same length")
+        raise ValueError(
+            "input_ids, feat, and word_start must have the same length"
+        )
 
     payload: dict[str, Any] = {
         "input_ids": ids_array,
@@ -51,17 +53,57 @@ def load_cache(path: Path) -> dict[str, np.ndarray]:
 
 
 class ArabicDataset(Dataset):
-    """Sliding window dataset over cached token ids and fixed features."""
+    """Sliding window dataset over a selected token segment."""
 
-    def __init__(self, cache_path: Path, ctx: int) -> None:
-        data = load_cache(cache_path)
-        self.input_ids = torch.from_numpy(data["input_ids"].astype(np.int64))
-        self.feat = torch.from_numpy(data["feat"].astype(np.float32))
-        self.word_start = torch.from_numpy(data["word_start"].astype(np.bool_))
+    def __init__(
+        self,
+        cache_path: Path,
+        ctx: int,
+        start: int = 0,
+        end: int | None = None,
+        data: dict[str, np.ndarray] | None = None,
+    ) -> None:
+        if ctx <= 0:
+            raise ValueError("ctx must be positive")
+
+        if data is None:
+            data = load_cache(cache_path)
+
+        required = ("input_ids", "feat", "word_start")
+        if any(key not in data for key in required):
+            raise ValueError(f"cache is missing one of {required}")
+
+        ids = data["input_ids"]
+        features = data["feat"]
+        word_starts = data["word_start"]
+
+        if not (len(ids) == len(features) == len(word_starts)):
+            raise ValueError("Cache arrays must have the same length")
+
+        if end is None:
+            end = len(ids)
+
+        if not 0 <= start < end <= len(ids):
+            raise ValueError("Invalid token segment boundaries")
+
+        self.input_ids = torch.from_numpy(
+            ids[start:end].astype(np.int64)
+        )
+        self.feat = torch.from_numpy(
+            features[start:end].astype(np.float32)
+        )
+        self.word_start = torch.from_numpy(
+            word_starts[start:end].astype(np.bool_)
+        )
         self.ctx = ctx
+        self.start = start
+        self.end = end
+        self.total_tokens = len(ids)
 
         if len(self.input_ids) <= ctx:
-            raise ValueError("cache is too short for the configured context")
+            raise ValueError(
+                "Token segment must contain more tokens than ctx"
+            )
 
     def __len__(self) -> int:
         return len(self.input_ids) - self.ctx
@@ -85,6 +127,7 @@ def make_loader(
 ) -> DataLoader:
     dataset = ArabicDataset(cache_path, ctx)
     generator = torch.Generator().manual_seed(seed) if shuffle else None
+
     return DataLoader(
         dataset,
         batch_size=batch_size,
@@ -103,23 +146,36 @@ def make_loaders(
     seed: int = 0,
     num_workers: int = 0,
 ) -> tuple[DataLoader, DataLoader]:
-    """Build train and validation loaders with a contiguous held out tail."""
-    dataset = ArabicDataset(cache_path, ctx)
-    total = len(dataset)
-
+    """Split tokens first, then create independent sliding-window datasets."""
     if not 0.0 < val_fraction < 1.0:
         raise ValueError("val_fraction must be between 0 and 1")
 
-    n_val = max(1, int(total * val_fraction))
-    n_train = total - n_val
-    if n_train <= 0:
-        raise ValueError("validation split leaves no training windows")
+    data = load_cache(cache_path)
+    total_tokens = len(data["input_ids"])
 
-    train_indices = list(range(0, n_train))
-    val_indices = list(range(n_train, total))
+    split = int(total_tokens * (1.0 - val_fraction))
 
-    train_dataset = Subset(dataset, train_indices)
-    val_dataset = Subset(dataset, val_indices)
+    if split <= ctx:
+        raise ValueError("Training token segment is too short for ctx")
+
+    if total_tokens - split <= ctx:
+        raise ValueError("Validation token segment is too short for ctx")
+
+    train_dataset = ArabicDataset(
+        cache_path,
+        ctx,
+        start=0,
+        end=split,
+        data=data,
+    )
+
+    val_dataset = ArabicDataset(
+        cache_path,
+        ctx,
+        start=split,
+        end=total_tokens,
+        data=data,
+    )
 
     train_loader = DataLoader(
         train_dataset,
@@ -129,6 +185,7 @@ def make_loaders(
         drop_last=True,
         generator=torch.Generator().manual_seed(seed),
     )
+
     val_loader = DataLoader(
         val_dataset,
         batch_size=batch_size,
