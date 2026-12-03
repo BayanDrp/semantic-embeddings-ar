@@ -8,6 +8,8 @@ A small experiment testing whether Arabic morphology can be forced into the firs
 
 CI passes on `master`. The workflow installs Python dependencies and CamelTools data, runs a compile check, and runs the full test suite. Current test count is 25.
 
+The final clean multi seed run is complete. It uses 3 seeds, 10,000 steps per mode, and a token separated validation split. See the Results section.
+
 ## Hypothesis
 
 Normal GPT embeddings learn one vector per token. Their dimensions are unlabeled and entangled. Arabic morphology gives us clean, human readable signals such as tense, definiteness, gender, and verb status.
@@ -173,23 +175,38 @@ This is the clean split. Tokens are separated first, then sliding windows are bu
 
 Structured still wins on every stable metric with the corrected split. The absolute numbers are higher because this is only 1,000 steps.
 
+### Multi seed validation, 10,000 steps, fixed token split
+
+This is the final clean run. Tokens are split before windows are built. Three seeds per mode, each with a 10 percent held out validation tail.
+
+| Metric | baseline mean +/- std | structured mean +/- std | Delta |
+|---|---:|---:|---:|
+| final train loss | 5.2858 +/- 0.0180 | 5.0845 +/- 0.0161 | 0.2012 |
+| last 50 train average | 5.2678 +/- 0.0058 | 5.0728 +/- 0.0119 | 0.1950 |
+| last 100 train average | 5.2773 +/- 0.0156 | 5.0809 +/- 0.0230 | 0.1964 |
+| minimum train loss | 4.7196 +/- 0.1563 | 4.5350 +/- 0.1623 | 0.1846 |
+| final validation loss | 5.3191 +/- 0.0088 | 5.0876 +/- 0.0120 | 0.2315 |
+| minimum validation loss | 5.3191 +/- 0.0088 | 5.0873 +/- 0.0123 | 0.2319 |
+
+Structured wins on every metric. Standard deviations are small and both modes are stable. This is the result to cite.
+
 ### Ablation
 
-Zeroing the fixed prefix on the structured seed 1 checkpoint:
+Zeroing the fixed prefix on the final clean structured seed 1 checkpoint:
 
 ```text
-normal loss:   2.7889
-ablated loss:  3.3591
-delta:        +0.5703
+normal loss:   2.7178
+ablated loss:  3.3322
+delta:        +0.6144
 ```
 
 Group ablation, one group zeroed at a time:
 
 ```text
-time delta:          0.0072
-definiteness delta:  0.1464
-gender delta:        0.1506
-is verb delta:       0.0037
+time delta:          0.0135
+definiteness delta:  0.1607
+gender delta:        0.1634
+is verb delta:       0.0012
 ```
 
 On these sampled batches, definiteness and gender matter more individually than time and is verb. This does not contradict the full ablation, because features can be redundant with token identity and with each other.
