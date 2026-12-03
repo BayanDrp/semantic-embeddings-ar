@@ -1,6 +1,12 @@
 # semantic-embeddings-ar
 
+[![CI](https://github.com/BayanDrp/semantic-embeddings-ar/actions/workflows/ci.yml/badge.svg)](https://github.com/BayanDrp/semantic-embeddings-ar/actions/workflows/ci.yml)
+
 A small experiment testing whether Arabic morphology can be forced into the first dimensions of a language model token embedding, and whether a trained model actually uses those dimensions.
+
+## Verification
+
+CI passes on `master`. The workflow installs Python dependencies and CamelTools data, runs a compile check, and runs the full test suite. Current test count is 25.
 
 ## Hypothesis
 
