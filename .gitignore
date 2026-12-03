@@ -9,6 +9,8 @@ data/processed/tokenizer.json
 outputs/checkpoints/
 outputs/curves/
 outputs/results.json
+outputs_10000/
+outputs_final/
 
 # Python
 __pycache__/

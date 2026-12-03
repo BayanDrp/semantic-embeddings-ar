@@ -11,7 +11,7 @@ import torch
 from torch.optim.lr_scheduler import LambdaLR
 
 from src.config import Config
-from src.dataset import make_loader
+from src.dataset import make_loaders
 from src.model import build_model
 
 
@@ -48,7 +48,46 @@ def build_scheduler(optimizer: torch.optim.Optimizer, cfg: Config) -> LambdaLR:
     return LambdaLR(optimizer, lr_lambda)
 
 
-def train(cfg: Config, mode: str) -> list[dict[str, Any]]:
+def evaluate_loss(
+    model: torch.nn.Module,
+    loader: torch.utils.data.DataLoader,
+    device: torch.device,
+    mode: str,
+    max_batches: int = 50,
+) -> float:
+    model.eval()
+    total = 0.0
+    batches = 0
+
+    with torch.no_grad():
+        for index, batch in enumerate(loader):
+            if index >= max_batches:
+                break
+
+            input_ids = batch["input_ids"].to(device)
+            labels = batch["labels"].to(device)
+            feat = batch["feat"].to(device) if mode == "structured" else None
+
+            logits = model(input_ids, feat)
+            loss = torch.nn.functional.cross_entropy(
+                logits.reshape(-1, logits.size(-1)),
+                labels.reshape(-1),
+            )
+            total += float(loss.item())
+            batches += 1
+
+    model.train()
+    return total / max(1, batches)
+
+
+def train(
+    cfg: Config,
+    mode: str,
+    seed: int | None = None,
+    run_name: str | None = None,
+    val_fraction: float = 0.1,
+    eval_every: int = 200,
+) -> list[dict[str, Any]]:
     if mode not in {"baseline", "structured"}:
         raise ValueError(f"unknown mode {mode!r}, expected baseline or structured")
 
@@ -58,7 +97,8 @@ def train(cfg: Config, mode: str) -> list[dict[str, Any]]:
             f"cache not ready: {cache_path}. Run scripts/extract_features.py first"
         )
 
-    set_seed(cfg.seed)
+    actual_seed = cfg.seed if seed is None else seed
+    set_seed(actual_seed)
     device = resolve_device(cfg)
     cfg.ensure_dirs()
 
@@ -66,11 +106,12 @@ def train(cfg: Config, mode: str) -> list[dict[str, Any]]:
     model.to(device)
     model.train()
 
-    loader = make_loader(
+    train_loader, val_loader = make_loaders(
         cache_path,
         cfg.ctx,
         cfg.batch_size,
-        shuffle=True,
+        val_fraction=val_fraction,
+        seed=actual_seed,
     )
 
     optimizer = torch.optim.AdamW(
@@ -82,14 +123,19 @@ def train(cfg: Config, mode: str) -> list[dict[str, Any]]:
 
     history: list[dict[str, Any]] = []
     step = 0
+    name = run_name or mode
 
+    print(f"run: {name}")
     print(f"mode: {mode}")
+    print(f"seed: {actual_seed}")
     print(f"device: {device}")
     print(f"steps: {cfg.max_steps}")
-    print(f"batch: {cfg.batch_size}, ctx: {cfg.ctx}")
+    print(f"val fraction: {val_fraction}")
+    print(f"train batches per epoch: {len(train_loader)}")
+    print(f"val batches: {len(val_loader)}")
 
     while step < cfg.max_steps:
-        for batch in loader:
+        for batch in train_loader:
             input_ids = batch["input_ids"].to(device)
             labels = batch["labels"].to(device)
             feat = batch["feat"].to(device) if mode == "structured" else None
@@ -107,16 +153,27 @@ def train(cfg: Config, mode: str) -> list[dict[str, Any]]:
             scheduler.step()
 
             value = float(loss.item())
-            history.append(
-                {
-                    "step": step + 1,
-                    "loss": value,
-                    "lr": float(scheduler.get_last_lr()[0]),
-                }
-            )
+            record: dict[str, Any] = {
+                "step": step + 1,
+                "loss": value,
+                "lr": float(scheduler.get_last_lr()[0]),
+            }
+
+            if (step + 1) % eval_every == 0 or step + 1 == cfg.max_steps:
+                record["val_loss"] = evaluate_loss(
+                    model,
+                    val_loader,
+                    device,
+                    mode,
+                )
+
+            history.append(record)
 
             if (step + 1) % 50 == 0 or step == 0:
-                print(f"step {step + 1}/{cfg.max_steps} loss {value:.4f}", flush=True)
+                message = f"{name} step {step + 1}/{cfg.max_steps} loss {value:.4f}"
+                if "val_loss" in record:
+                    message += f" val {record['val_loss']:.4f}"
+                print(message, flush=True)
 
             step += 1
             if step >= cfg.max_steps:
@@ -126,19 +183,23 @@ def train(cfg: Config, mode: str) -> list[dict[str, Any]]:
         "model": model.state_dict(),
         "config": cfg.to_dict(),
         "mode": mode,
+        "seed": actual_seed,
         "step": step,
         "history": history,
     }
-    checkpoint_path = Path(cfg.output_dir) / "checkpoints" / f"{mode}_final.pt"
+    checkpoint_path = Path(cfg.output_dir) / "checkpoints" / f"{name}_final.pt"
     torch.save(checkpoint, checkpoint_path)
 
-    curve_path = Path(cfg.output_dir) / "curves" / f"{mode}_curve.json"
+    curve_path = Path(cfg.output_dir) / "curves" / f"{name}_curve.json"
     with curve_path.open("w", encoding="utf-8") as handle:
-        json.dump({"mode": mode, "history": history}, handle, indent=2)
+        json.dump({"run": name, "mode": mode, "seed": actual_seed, "history": history}, handle, indent=2)
 
     final_loss = history[-1]["loss"] if history else float("nan")
+    final_val = history[-1].get("val_loss") if history else None
     print(f"saved checkpoint: {checkpoint_path}")
     print(f"saved curve: {curve_path}")
     print(f"final loss: {final_loss:.4f}")
+    if final_val is not None:
+        print(f"final val loss: {final_val:.4f}")
 
     return history

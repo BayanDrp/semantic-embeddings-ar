@@ -13,14 +13,14 @@ A normal GPT embedding is a learned vector per token. Its dimensions have no cle
 ## Current state
 
 * Repo path: `/home/katcho/Documents/Projects/bayan Drp/semantic-embeddings-ar`
-* Scaffold created, source files are still empty.
-* Raw data downloaded into `data/raw/` (137 MB).
+* Full pipeline implemented: config, features, tokenizer, dataset, embeddings, model, training, and evaluation.
+* Raw data in `data/raw/` (137 MB), generated cache in `data/processed/cache.npz` (26 MB), tokenizer in `data/processed/tokenizer.json`.
 * CamelTools installed globally and verified.
 * Kaggle CLI configured as user `etooooooo9`, 30 GPU hours per week.
 * Local torch is CPU only. Use local CPU for debugging and Kaggle GPU for full runs.
-* Git history:
-  * `a8c8bbc init: project structure`
-  * `68d00a5 chore: ignore downloaded data and generated cache`
+* Completed runs: 1,000 steps, 10,000 steps, and 3 seeds at 10,000 steps with held out validation.
+* Outputs: `outputs/`, `outputs_10000/`, and `outputs_final/`. All are ignored by git.
+* Tests: 24 passed.
 
 ## The idea in one paragraph
 
@@ -230,3 +230,89 @@ For the full run, push a notebook to Kaggle with GPU enabled and download `outpu
 * No chatbot.
 * No HuggingFace release.
 * No API tokens or raw data in git.
+
+## Related Work
+
+Masbah, Ababou, and Mazroui (2024) proposed a morphological word embedding for Arabic, motivated by the limitations of conventional contextual and distributional embeddings in representing Arabic morphology.
+
+Our work explores a related direction from a different perspective. Rather than proposing a general morphological word embedding, we investigate whether explicitly fixed and interpretable morphological dimensions within the token embedding layer can improve a small autoregressive language model.
+
+Our approach combines 10 predefined morphological dimensions with 246 learned dimensions in a 256 dimensional embedding. We evaluate this design through language modeling loss comparisons and feature ablation.
+
+**Reference:**
+
+Masbah, A., Ababou, N., & Mazroui, A. (2024). *A Morphological Word Embedding for Arabic Language*. Procedia Computer Science, 244, 178-185. https://doi.org/10.1016/j.procs.2024.10.190
+
+## Results so far
+
+Lower loss is better. Both runs used the same data, parameters, steps, and seed within the run.
+
+### 1,000 steps
+
+| Metric | baseline | structured | Improvement |
+|---|---:|---:|---:|
+| final loss | 6.4877 | 6.2680 | 0.2197 |
+| last 50 average | 6.4515 | 6.3550 | 0.0965 |
+| last 100 average | 6.4576 | 6.3489 | 0.1087 |
+| minimum loss | 6.1307 | 6.0828 | 0.0479 |
+
+Ablation on a batch from the cache:
+
+```text
+normal loss:   6.2041
+ablated loss:  6.6343
+delta:        +0.4302
+```
+
+### 10,000 steps
+
+| Metric | baseline | structured | Improvement |
+|---|---:|---:|---:|
+| final loss | 5.3037 | 5.1693 | 0.1344 |
+| last 50 average | 5.2999 | 5.0904 | 0.2095 |
+| last 100 average | 5.2990 | 5.1074 | 0.1916 |
+| minimum loss | 4.7907 | 4.6296 | 0.1611 |
+
+Ablation on three batches from the cache:
+
+```text
+normal loss:   3.1963
+ablated loss:  3.9099
+delta:        +0.7136
+```
+
+The fixed prefix stays aligned with the cached morphology features, and zeroing it increases loss. That is the main evidence that the model uses the injected structure, not just that structured loss happens to be lower.
+
+### Multi seed run, 10,000 steps, held out validation
+
+Three seeds were run for each mode. Each run used 10 percent of the token windows as a held out validation tail. Lower is better.
+
+| Metric | baseline mean +/- std | structured mean +/- std | delta |
+|---|---:|---:|---:|
+| final train loss | 5.1614 +/- 0.2838 | 4.9642 +/- 0.2633 | 0.1972 |
+| last 100 train average | 5.2821 +/- 0.0077 | 5.0799 +/- 0.0118 | 0.2022 |
+| final validation loss | 5.3052 +/- 0.0074 | 5.0646 +/- 0.0247 | 0.2406 |
+| minimum validation loss | 5.3036 +/- 0.0088 | 5.0630 +/- 0.0236 | 0.2405 |
+
+The single final step is noisy, as shown by the larger standard deviation. The late window and validation metrics are stable and clearly favor structured embeddings.
+
+Full ablation on the structured seed 1 checkpoint:
+
+```text
+normal loss:   2.7889
+ablated loss:  3.3591
+delta:        +0.5703
+```
+
+Group ablation, where one feature group is zeroed at a time:
+
+```text
+timeDelta:          0.0072
+definitenessDelta:  0.1464
+genderDelta:        0.1506
+isVerbDelta:        0.0037
+```
+
+On these sampled batches, definiteness and gender matter more than time and is verb when removed alone. This does not contradict the full ablation, because features can be redundant with token identity and with each other. It is a useful result for discussion.
+
+All outputs are stored in `outputs_final/` and are ignored by git.

@@ -5,7 +5,7 @@ from typing import Any, Iterable
 
 import numpy as np
 import torch
-from torch.utils.data import DataLoader, Dataset
+from torch.utils.data import DataLoader, Dataset, Subset
 
 CACHE_KEYS = ("input_ids", "feat", "word_start", "vocab")
 
@@ -81,12 +81,60 @@ def make_loader(
     batch_size: int,
     shuffle: bool = True,
     num_workers: int = 0,
+    seed: int = 0,
 ) -> DataLoader:
     dataset = ArabicDataset(cache_path, ctx)
+    generator = torch.Generator().manual_seed(seed) if shuffle else None
     return DataLoader(
         dataset,
         batch_size=batch_size,
         shuffle=shuffle,
         num_workers=num_workers,
         drop_last=True,
+        generator=generator,
     )
+
+
+def make_loaders(
+    cache_path: Path,
+    ctx: int,
+    batch_size: int,
+    val_fraction: float = 0.1,
+    seed: int = 0,
+    num_workers: int = 0,
+) -> tuple[DataLoader, DataLoader]:
+    """Build train and validation loaders with a contiguous held out tail."""
+    dataset = ArabicDataset(cache_path, ctx)
+    total = len(dataset)
+
+    if not 0.0 < val_fraction < 1.0:
+        raise ValueError("val_fraction must be between 0 and 1")
+
+    n_val = max(1, int(total * val_fraction))
+    n_train = total - n_val
+    if n_train <= 0:
+        raise ValueError("validation split leaves no training windows")
+
+    train_indices = list(range(0, n_train))
+    val_indices = list(range(n_train, total))
+
+    train_dataset = Subset(dataset, train_indices)
+    val_dataset = Subset(dataset, val_indices)
+
+    train_loader = DataLoader(
+        train_dataset,
+        batch_size=batch_size,
+        shuffle=True,
+        num_workers=num_workers,
+        drop_last=True,
+        generator=torch.Generator().manual_seed(seed),
+    )
+    val_loader = DataLoader(
+        val_dataset,
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=num_workers,
+        drop_last=False,
+    )
+
+    return train_loader, val_loader

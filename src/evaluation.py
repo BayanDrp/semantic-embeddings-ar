@@ -97,6 +97,48 @@ def ablation_losses(
     }
 
 
+FEATURE_GROUPS = {
+    "time": (0, 4),
+    "definiteness": (4, 7),
+    "gender": (7, 9),
+    "is_verb": (9, 10),
+}
+
+
+def group_ablation_losses(
+    model: TinyGPT,
+    batch: dict[str, torch.Tensor],
+) -> dict[str, float]:
+    """Zero one feature group at a time and report the loss increase."""
+    input_ids = batch["input_ids"]
+    labels = batch["labels"]
+    feat = batch["feat"]
+
+    with torch.no_grad():
+        normal = model(input_ids, feat)
+        normal_loss = float(
+            F.cross_entropy(
+                normal.reshape(-1, normal.size(-1)),
+                labels.reshape(-1),
+            ).item()
+        )
+
+        output: dict[str, float] = {"normal": normal_loss}
+        for name, (start, end) in FEATURE_GROUPS.items():
+            changed = feat.clone()
+            changed[..., start:end] = 0
+            logits = model(input_ids, changed)
+            loss = float(
+                F.cross_entropy(
+                    logits.reshape(-1, logits.size(-1)),
+                    labels.reshape(-1),
+                ).item()
+            )
+            output[f"{name}_delta"] = loss - normal_loss
+
+    return output
+
+
 def write_results(results: dict[str, Any], path: Path) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
