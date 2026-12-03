@@ -146,9 +146,9 @@ Lower loss is better.
 | last 100 average | 5.2990 | 5.1074 | 0.1916 |
 | minimum loss | 4.7907 | 4.6296 | 0.1611 |
 
-### Multi seed validation, 10,000 steps
+### Multi seed validation, 10,000 steps, old window split
 
-Three seeds per mode, each with a 10 percent held out validation tail.
+Three seeds per mode, each with a 10 percent held out validation tail. This run used the earlier window based split, where train and validation windows could share boundary tokens. Keep it as an early result, not the clean final validation.
 
 | Metric | baseline mean +/- std | structured mean +/- std | Delta |
 |---|---:|---:|---:|
@@ -158,6 +158,20 @@ Three seeds per mode, each with a 10 percent held out validation tail.
 | minimum validation loss | 5.3036 +/- 0.0088 | 5.0630 +/- 0.0236 | 0.2405 |
 
 The final single step is noisy. The late window and validation metrics are stable and clearly favor structured embeddings.
+
+### Multi seed validation, 1,000 steps, fixed token split
+
+This is the clean split. Tokens are separated first, then sliding windows are built inside each segment. Three seeds per mode.
+
+| Metric | baseline mean +/- std | structured mean +/- std | Delta |
+|---|---:|---:|---:|
+| final train loss | 6.4163 +/- 0.0779 | 6.3359 +/- 0.0663 | 0.0803 |
+| last 50 train average | 6.4257 +/- 0.0055 | 6.3369 +/- 0.0114 | 0.0888 |
+| last 100 train average | 6.4365 +/- 0.0124 | 6.3477 +/- 0.0039 | 0.0888 |
+| minimum train loss | 6.1761 +/- 0.0329 | 6.0913 +/- 0.0388 | 0.0848 |
+| final validation loss | 6.6183 +/- 0.0264 | 6.5238 +/- 0.0082 | 0.0944 |
+
+Structured still wins on every stable metric with the corrected split. The absolute numbers are higher because this is only 1,000 steps.
 
 ### Ablation
 

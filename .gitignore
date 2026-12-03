@@ -11,6 +11,8 @@ outputs/curves/
 outputs/results.json
 outputs_10000/
 outputs_final/
+outputs_final_fixed/
+outputs_fixed_1000/
 
 # Python
 __pycache__/
