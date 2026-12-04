@@ -234,7 +234,7 @@ Masbah, A., Ababou, N., & Mazroui, A. (2024). *A Morphological Word Embedding fo
 ## How to reproduce
 
 ```bash
-cd "/home/katcho/Documents/Projects/bayan Drp/semantic-embeddings-ar"
+
 
 python3 -m pytest tests -q
 python3 scripts/train_tokenizer.py
