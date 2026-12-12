@@ -23,6 +23,9 @@ def main() -> None:
     parser.add_argument("--config", default=None, help="path to YAML config")
     parser.add_argument("--batches", type=int, default=3, help="batches for ablation")
     parser.add_argument("--output", default=None, help="results json path")
+    parser.add_argument("--checkpoint", default=None, help="structured checkpoint path")
+    parser.add_argument("--baseline-curve", default=None, help="baseline curve json path")
+    parser.add_argument("--structured-curve", default=None, help="structured curve json path")
     args = parser.parse_args()
 
     if args.batches <= 0:
@@ -35,12 +38,25 @@ def main() -> None:
     if not output.is_absolute():
         output = ROOT / output
 
-    checkpoint_path = Path(cfg.output_dir) / "checkpoints" / "structured_final.pt"
+    def resolve(value: str | None, default: Path) -> Path:
+        path = Path(value) if value else default
+        return path if path.is_absolute() else ROOT / path
+
+    checkpoint_path = resolve(
+        args.checkpoint,
+        Path(cfg.output_dir) / "checkpoints" / "structured_final.pt",
+    )
     if not checkpoint_path.exists():
         raise FileNotFoundError(f"checkpoint not found: {checkpoint_path}")
 
-    baseline_curve = Path(cfg.output_dir) / "curves" / "baseline_curve.json"
-    structured_curve = Path(cfg.output_dir) / "curves" / "structured_curve.json"
+    baseline_curve = resolve(
+        args.baseline_curve,
+        Path(cfg.output_dir) / "curves" / "baseline_curve.json",
+    )
+    structured_curve = resolve(
+        args.structured_curve,
+        Path(cfg.output_dir) / "curves" / "structured_curve.json",
+    )
     if not baseline_curve.exists() or not structured_curve.exists():
         raise FileNotFoundError("train both baseline and structured before probing")
 

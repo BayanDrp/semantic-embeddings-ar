@@ -38,10 +38,11 @@ class TransformerBlock(nn.Module):
         )
 
     def forward(self, x: Tensor, attn_mask: Tensor) -> Tensor:
+        h = self.ln1(x)
         attended, _ = self.attn(
-            self.ln1(x),
-            self.ln1(x),
-            self.ln1(x),
+            h,
+            h,
+            h,
             attn_mask=attn_mask,
             need_weights=False,
         )
@@ -87,7 +88,7 @@ class TinyGPT(nn.Module):
         )
         self.register_buffer("causal_mask", mask, persistent=False)
 
-    def _forward(
+    def _embed(
         self,
         input_ids: Tensor,
         feat: Any | None,
@@ -101,11 +102,29 @@ class TinyGPT(nn.Module):
         positions = torch.arange(time, device=input_ids.device).unsqueeze(0)
 
         if ablate and hasattr(self.emb, "ablated"):
-            x = self.emb.ablated(input_ids, feat)
+            embedded = self.emb.ablated(input_ids, feat)
         else:
-            x = self.emb(input_ids, feat)
+            embedded = self.emb(input_ids, feat)
 
-        x = self.emb_drop(x + self.pos(positions))
+        fixed = int(getattr(self.emb, "fixed_dims", 0))
+        pos = self.pos(positions)
+
+        if fixed > 0:
+            prefix = embedded[..., :fixed]
+            learned = embedded[..., fixed:]
+            learned = self.emb_drop(learned + pos[..., fixed:])
+            return torch.cat([prefix, learned], dim=-1)
+
+        return self.emb_drop(embedded + pos)
+
+    def _forward(
+        self,
+        input_ids: Tensor,
+        feat: Any | None,
+        ablate: bool,
+    ) -> Tensor:
+        x = self._embed(input_ids, feat, ablate)
+        time = x.shape[1]
 
         mask = self.causal_mask[:time, :time]
         for block in self.blocks:

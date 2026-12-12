@@ -1,8 +1,11 @@
+from dataclasses import replace
+
 import pytest
 import torch
 
 from src.config import Config, load
-from src.embeddings import BaselineEmbedding, StructuredEmbedding
+from src.embeddings import BaselineEmbedding, StructuredEmbedding, structured_prefix
+from src.evaluation import prefix_integrity
 from src.model import build_model, count_parameters, get_embedding
 
 
@@ -94,6 +97,28 @@ def test_factory_and_embedding_access() -> None:
 
     with pytest.raises(ValueError):
         build_model(cfg, mode="unknown")
+
+
+def test_fixed_prefix_ignores_position_and_dropout() -> None:
+    cfg = replace(small_config(), dropout=0.5)
+    model = build_model(cfg, mode="structured")
+    model.train()
+
+    ids, feat = make_batch(cfg)
+    embedded = model._embed(ids, feat, ablate=False)
+    expected = model.emb.scale * structured_prefix(
+        feat,
+        cfg.arch,
+        device=ids.device,
+    )
+
+    assert torch.allclose(embedded[..., : cfg.fixed_dims], expected, atol=1e-6)
+
+    ablated = model._embed(ids, feat, ablate=True)
+    assert torch.count_nonzero(ablated[..., : cfg.fixed_dims]) == 0
+
+    integrity = prefix_integrity(model, {"input_ids": ids, "feat": feat})
+    assert integrity["ok"] is True
 
 
 def test_real_config_parameter_count() -> None:

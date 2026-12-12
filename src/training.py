@@ -55,6 +55,7 @@ def evaluate_loss(
     mode: str,
     max_batches: int = 50,
 ) -> float:
+    was_training = model.training
     model.eval()
     total = 0.0
     batches = 0
@@ -76,7 +77,8 @@ def evaluate_loss(
             total += float(loss.item())
             batches += 1
 
-    model.train()
+    if was_training:
+        model.train()
     return total / max(1, batches)
 
 

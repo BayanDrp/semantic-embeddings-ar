@@ -50,7 +50,7 @@ def prefix_integrity(model: TinyGPT, batch: dict[str, torch.Tensor]) -> dict[str
     fixed = emb.fixed_dims
     scale = float(getattr(emb, "scale", 1.0))
 
-    actual = emb(input_ids, feat)[..., :fixed]
+    actual = model._embed(input_ids, feat, ablate=False)[..., :fixed]
     expected = scale * structured_prefix(
         feat,
         emb.arch,

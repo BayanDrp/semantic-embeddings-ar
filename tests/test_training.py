@@ -5,8 +5,9 @@ import numpy as np
 import torch
 
 from src.config import load
-from src.dataset import write_cache
-from src.training import train
+from src.dataset import make_loaders, write_cache
+from src.model import build_model
+from src.training import evaluate_loss, train
 
 
 def tiny_cache(tmp_path: Path) -> Path:
@@ -59,3 +60,36 @@ def test_training_smoke_for_both_modes(tmp_path: Path) -> None:
         checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
         assert checkpoint["mode"] == mode
         assert checkpoint["seed"] == 7
+
+
+def test_evaluate_loss_preserves_model_mode(tmp_path: Path) -> None:
+    base = load()
+    cfg = replace(
+        base,
+        data_cache=tiny_cache(tmp_path),
+        output_dir=tmp_path / "outputs",
+        ctx=16,
+        batch_size=8,
+        device="cpu",
+    )
+
+    model = build_model(cfg, mode="structured")
+    model.eval()
+    train_loader, _ = make_loaders(
+        Path(cfg.data_cache),
+        cfg.ctx,
+        cfg.batch_size,
+        val_fraction=0.1,
+        seed=1,
+    )
+
+    value = evaluate_loss(
+        model,
+        train_loader,
+        torch.device("cpu"),
+        mode="structured",
+        max_batches=1,
+    )
+
+    assert value >= 0.0
+    assert not model.training
