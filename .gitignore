@@ -13,6 +13,7 @@ outputs_10000/
 outputs_final/
 outputs_final_fixed/
 outputs_fixed_1000/
+outputs_scaling/
 
 # Python
 __pycache__/

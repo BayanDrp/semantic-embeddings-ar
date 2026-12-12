@@ -190,6 +190,19 @@ This is the final clean run. Tokens are split before windows are built. Three se
 
 Structured wins on every metric. Standard deviations are small and both modes are stable. This is the result to cite.
 
+### Scaling sweep, 5M to 60M
+
+One seed, 10,000 steps per run, fixed token split, two T4 GPUs with DataParallel. This is a fixed token budget sweep, not a compute optimal scaling law.
+
+| Scale | baseline params | structured params | baseline val | structured val | val delta |
+|---|---:|---:|---:|---:|---:|
+| 5M | 5,293,568 | 5,253,100 | 5.3242 | 5.0404 | 0.2838 |
+| 15M | 13,846,528 | 13,806,316 | 4.8784 | 4.6326 | 0.2458 |
+| 30M | 29,484,032 | 29,444,076 | 4.6067 | 4.3532 | 0.2535 |
+| 60M | 63,098,368 | 63,058,924 | 4.4061 | 4.1641 | 0.2420 |
+
+The structured advantage does not disappear at 60M. It stays between 0.24 and 0.28 validation loss across all four scales. The 60M model is likely undertrained on the current 10.2M token cache, so this should not be read as a capacity limit result.
+
 ### Ablation
 
 Zeroing the fixed prefix on the final clean structured seed 1 checkpoint:
@@ -251,12 +264,19 @@ For the full multi seed run, use a Kaggle GPU script with `enable_gpu` true and 
 python3 scripts/aggregate.py --output-dir outputs_final
 ```
 
+For the scaling sweep:
+
+```bash
+python3 scripts/aggregate_scaling.py --output-dir outputs_scaling
+```
+
 ## Outputs
 
 ```text
-outputs/         1,000 step run
-outputs_10000/   10,000 step single run
-outputs_final/   3 seeds at 10,000 steps, held out validation
+outputs/           1,000 step run
+outputs_10000/     10,000 step single run
+outputs_final/     3 seeds at 10,000 steps, held out validation
+outputs_scaling/   5M to 60M scaling sweep, seed 42
 ```
 
 These folders are ignored by git.
