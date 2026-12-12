@@ -106,6 +106,10 @@ def train(
 
     model = build_model(cfg, mode=mode)
     model.to(device)
+
+    if device.type == "cuda" and torch.cuda.device_count() > 1:
+        model = torch.nn.DataParallel(model)
+
     model.train()
 
     train_loader, val_loader = make_loaders(
@@ -181,8 +185,14 @@ def train(
             if step >= cfg.max_steps:
                 break
 
+    saved_model = (
+        model.module.state_dict()
+        if isinstance(model, torch.nn.DataParallel)
+        else model.state_dict()
+    )
+
     checkpoint = {
-        "model": model.state_dict(),
+        "model": saved_model,
         "config": cfg.to_dict(),
         "mode": mode,
         "seed": actual_seed,
