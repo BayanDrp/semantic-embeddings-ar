@@ -195,3 +195,78 @@ def make_loaders(
     )
 
     return train_loader, val_loader
+
+
+def strict_eval_loaders(
+    cache_path: Path,
+    ctx: int,
+    batch_size: int,
+    val_fraction: float = 0.1,
+    seed: int = 0,
+    num_workers: int = 0,
+    val_loss_batches: int = 50,
+    probe_train_batches: int = 10,
+    probe_eval_batches: int = 10,
+    ablation_batches: int = 20,
+) -> dict[str, DataLoader]:
+    """Build non overlapping token level groups inside the validation tail.
+
+    Each group is separated by ctx windows, so no sliding window in one group
+    shares tokens with a window in another group.
+    """
+    data = load_cache(cache_path)
+    total_tokens = len(data["input_ids"])
+
+    if not 0.0 < val_fraction < 1.0:
+        raise ValueError("val_fraction must be between 0 and 1")
+
+    split = int(total_tokens * (1.0 - val_fraction))
+    val_tokens = total_tokens - split
+
+    if split <= ctx or val_tokens <= ctx:
+        raise ValueError("validation tail is too short for strict evaluation")
+
+    gap = ctx
+    cursor = 0
+    loaders: dict[str, DataLoader] = {}
+
+    def take(name: str, batches: int, shuffle: bool) -> None:
+        nonlocal cursor
+
+        window_start = cursor
+        window_end = window_start + batches * batch_size
+
+        if window_end + ctx > val_tokens:
+            raise ValueError(f"not enough validation tokens for group {name}")
+
+        start = split + window_start
+        end = split + window_end + ctx
+
+        dataset = ArabicDataset(
+            cache_path,
+            ctx,
+            start=start,
+            end=end,
+            data=data,
+        )
+
+        generator = (
+            torch.Generator().manual_seed(seed) if shuffle else None
+        )
+        loaders[name] = DataLoader(
+            dataset,
+            batch_size=batch_size,
+            shuffle=shuffle,
+            num_workers=num_workers,
+            drop_last=False,
+            generator=generator,
+        )
+
+        cursor = window_end + gap
+
+    take("val_loss", val_loss_batches, shuffle=False)
+    take("probe_train", probe_train_batches, shuffle=False)
+    take("probe_eval", probe_eval_batches, shuffle=False)
+    take("ablation", ablation_batches, shuffle=False)
+
+    return loaders

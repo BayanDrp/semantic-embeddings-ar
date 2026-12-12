@@ -49,6 +49,18 @@ def test_structured_output_shape() -> None:
     assert out.shape == (2, 8, cfg.vocab_size)
 
 
+def test_return_hidden_shape() -> None:
+    cfg = small_config()
+    model = build_model(cfg, mode="structured")
+    model.eval()
+    ids, feat = make_batch(cfg)
+
+    logits, hidden = model(ids, feat, return_hidden=True)
+
+    assert logits.shape == (2, 8, cfg.vocab_size)
+    assert hidden.shape == (2, 8, cfg.d_model)
+
+
 def test_baseline_output_shape_and_ignores_feat() -> None:
     cfg = small_config()
     model = build_model(cfg, mode="baseline")

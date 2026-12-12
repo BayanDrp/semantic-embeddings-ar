@@ -122,6 +122,10 @@ Training uses AdamW, gradient clipping, warmup, cosine decay, a 10 percent held 
 
 Lower loss is better.
 
+### Exploratory results
+
+The results below were computed before strict separation of validation loss, linear probe, and ablation samples. Keep them as exploratory context. Use the strict evaluation section for the final claim.
+
 ### Scaling sweep, 5M to 60M
 
 One seed, 10,000 steps per run, fixed token split, two T4 GPUs with DataParallel. This is a fixed token budget sweep, not a compute optimal scaling law.
@@ -164,9 +168,84 @@ is verb delta:       0.0931
 
 The full ablation is much larger than any single group ablation. Definiteness has the largest individual effect in these batches. Features can be redundant with token identity and with each other, so group results should not be overread.
 
+### Linear probing
+
+Frozen hidden states from the scaling checkpoints were used to train small linear classifiers for each morphological feature. Values are macro-F1. Each probe used 10 validation batches, an 80/20 probe split, and 30 epochs.
+
+| Scale | Condition | time | definiteness | gender | is verb |
+|---|---|---:|---:|---:|---:|
+| 5M | baseline | 0.4871 | 0.8110 | 0.7516 | 0.6747 |
+| 5M | structured | 0.4996 | 0.9968 | 0.9769 | 0.9681 |
+| 5M | ablated | 0.4886 | 0.8447 | 0.7899 | 0.7442 |
+| 15M | baseline | 0.5000 | 0.9501 | 0.7902 | 0.8702 |
+| 15M | structured | 0.5000 | 0.9898 | 0.9423 | 0.9476 |
+| 15M | ablated | 0.4965 | 0.8859 | 0.7462 | 0.7177 |
+| 30M | baseline | 0.4992 | 0.9666 | 0.7813 | 0.9068 |
+| 30M | structured | 0.5000 | 0.9960 | 0.9618 | 0.9794 |
+| 30M | ablated | 0.4984 | 0.9636 | 0.9237 | 0.7893 |
+| 60M | baseline | 0.4992 | 0.9893 | 0.9739 | 0.9670 |
+| 60M | structured | 0.5000 | 0.9983 | 0.9901 | 0.9939 |
+| 60M | ablated | 0.4996 | 0.9891 | 0.9823 | 0.9231 |
+
+Structured hidden states give the best probe scores for almost every feature and scale. The gain is largest at 5M and 15M. At 60M the baseline also learns most features strongly, so the explicit advantage becomes smaller but does not disappear.
+
+Time stays near 0.50 across all conditions. This agrees with the group ablation, where time had almost no individual effect. The other three features are clearly encoded in the structured hidden states and weaken when the prefix is ablated.
+
 ### Historical note
 
 Results produced before commit `529d790` are superseded by the prefix fix. Earlier tables from logs and older output folders should not be cited as final.
+
+## Strict evaluation
+
+Exploratory probe and ablation samples came from the same validation batches as the LM validation loss. The strict evaluation removes that overlap.
+
+The validation tail is split at token level. Each group is separated by `ctx` windows, so no sliding window shares tokens with another group. Document level split is not possible without regenerating the cache and retraining the checkpoints, so token gaps are used while keeping checkpoints fixed.
+
+| Group | Window indices | Use |
+|---|---:|---|
+| val loss | 0 to 1599 | LM validation loss |
+| probe train | 1728 to 2047 | linear probe training |
+| probe eval | 2176 to 2495 | linear probe evaluation |
+| ablation | 2624 to 3263 | full and group ablation |
+
+GPT weights are frozen in all strict tests. Linear probes use final LayerNorm hidden states, one linear layer, 30 epochs, 5 probe seeds, and macro-F1. Values below are mean +/- 95 percent confidence interval.
+
+| Scale | Condition | time | definiteness | gender | is verb |
+|---|---|---:|---:|---:|---:|
+| 5m | baseline | 0.3459 +/- 0.0094 | 0.6058 +/- 0.0091 | 0.5830 +/- 0.0328 | 0.7787 +/- 0.0232 |
+| 5m | structured | 0.4646 +/- 0.0026 | 0.8797 +/- 0.0149 | 0.9242 +/- 0.0090 | 0.9420 +/- 0.0071 |
+| 5m | structured_ablated | 0.2954 +/- 0.0089 | 0.4727 +/- 0.0109 | 0.5165 +/- 0.0193 | 0.5612 +/- 0.0177 |
+| 15m | baseline | 0.3444 +/- 0.0158 | 0.6861 +/- 0.0120 | 0.6353 +/- 0.0267 | 0.8389 +/- 0.0066 |
+| 15m | structured | 0.4579 +/- 0.0074 | 0.7852 +/- 0.0084 | 0.9006 +/- 0.0145 | 0.9084 +/- 0.0084 |
+| 15m | structured_ablated | 0.2788 +/- 0.0165 | 0.5344 +/- 0.0091 | 0.5406 +/- 0.0272 | 0.6160 +/- 0.0161 |
+| 30m | baseline | 0.3824 +/- 0.0123 | 0.6663 +/- 0.0081 | 0.6856 +/- 0.0085 | 0.8342 +/- 0.0051 |
+| 30m | structured | 0.4552 +/- 0.0061 | 0.7973 +/- 0.0191 | 0.8642 +/- 0.0048 | 0.9259 +/- 0.0096 |
+| 30m | structured_ablated | 0.2736 +/- 0.0055 | 0.5567 +/- 0.0112 | 0.5076 +/- 0.0178 | 0.7152 +/- 0.0152 |
+| 60m | baseline | 0.3924 +/- 0.0085 | 0.6700 +/- 0.0098 | 0.6723 +/- 0.0279 | 0.8002 +/- 0.0067 |
+| 60m | structured | 0.4249 +/- 0.0042 | 0.7560 +/- 0.0167 | 0.8163 +/- 0.0226 | 0.8850 +/- 0.0151 |
+| 60m | structured_ablated | 0.3305 +/- 0.0032 | 0.5572 +/- 0.0074 | 0.5273 +/- 0.0165 | 0.6551 +/- 0.0145 |
+
+Structured beats baseline and ablated on all four features at all four scales under strict evaluation. The gain is strongest at 5M and 15M. It narrows at 60M but remains present.
+
+Strict ablation on the independent ablation group:
+
+| Scale | normal | ablated | full delta | time delta | definiteness delta | gender delta | is verb delta |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 5M | 5.1437 | 6.2765 | 1.1328 | 0.0490 | 0.3871 | 0.4106 | 0.0630 |
+| 15M | 4.8078 | 6.2094 | 1.4016 | 0.0518 | 0.3492 | 0.4584 | 0.0592 |
+| 30M | 4.5586 | 5.9781 | 1.4195 | 0.0426 | 0.3121 | 0.4469 | 0.0362 |
+| 60M | 4.3994 | 5.9238 | 1.5244 | 0.0347 | 0.3103 | 0.4792 | 0.0368 |
+
+Full prefix ablation gets more expensive in loss as scale grows. Group ablation shows that definiteness and gender carry most of the individual effect. Time and is verb have smaller individual effects, but the full prefix still matters.
+
+Per class F1 values, standard deviations, and confidence intervals are stored in:
+
+```text
+outputs_scaling/linear_probe_strict_5m.json
+outputs_scaling/linear_probe_strict_15m.json
+outputs_scaling/linear_probe_strict_30m.json
+outputs_scaling/linear_probe_strict_60m.json
+```
 
 ## Limitations
 
@@ -216,6 +295,24 @@ For the scaling sweep:
 
 ```bash
 python3 scripts/aggregate_scaling.py --output-dir outputs_scaling
+```
+
+For exploratory linear probes:
+
+```bash
+python3 scripts/probe_linear.py --scale 5m --batches 10 --epochs 30
+python3 scripts/probe_linear.py --scale 15m --batches 10 --epochs 30
+python3 scripts/probe_linear.py --scale 30m --batches 10 --epochs 30
+python3 scripts/probe_linear.py --scale 60m --batches 10 --epochs 30
+```
+
+For strict linear probes and strict ablation:
+
+```bash
+python3 scripts/probe_linear_strict.py --scale 5m --probe-seeds 5 --epochs 30
+python3 scripts/probe_linear_strict.py --scale 15m --probe-seeds 5 --epochs 30
+python3 scripts/probe_linear_strict.py --scale 30m --probe-seeds 5 --epochs 30
+python3 scripts/probe_linear_strict.py --scale 60m --probe-seeds 5 --epochs 30
 ```
 
 ## Outputs

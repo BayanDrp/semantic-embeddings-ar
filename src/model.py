@@ -122,7 +122,8 @@ class TinyGPT(nn.Module):
         input_ids: Tensor,
         feat: Any | None,
         ablate: bool,
-    ) -> Tensor:
+        return_hidden: bool,
+    ) -> Tensor | tuple[Tensor, Tensor]:
         x = self._embed(input_ids, feat, ablate)
         time = x.shape[1]
 
@@ -130,14 +131,29 @@ class TinyGPT(nn.Module):
         for block in self.blocks:
             x = block(x, mask)
 
-        return self.lm_head(self.final_norm(x))
+        hidden = self.final_norm(x)
+        logits = self.lm_head(hidden)
 
-    def forward(self, input_ids: Tensor, feat: Any | None = None) -> Tensor:
-        return self._forward(input_ids, feat, ablate=False)
+        if return_hidden:
+            return logits, hidden
+        return logits
 
-    def ablated(self, input_ids: Tensor, feat: Any | None = None) -> Tensor:
+    def forward(
+        self,
+        input_ids: Tensor,
+        feat: Any | None = None,
+        return_hidden: bool = False,
+    ) -> Tensor | tuple[Tensor, Tensor]:
+        return self._forward(input_ids, feat, ablate=False, return_hidden=return_hidden)
+
+    def ablated(
+        self,
+        input_ids: Tensor,
+        feat: Any | None = None,
+        return_hidden: bool = False,
+    ) -> Tensor | tuple[Tensor, Tensor]:
         """Forward pass with the fixed embedding prefix zeroed out."""
-        return self._forward(input_ids, feat, ablate=True)
+        return self._forward(input_ids, feat, ablate=True, return_hidden=return_hidden)
 
 
 def build_model(cfg: Config, mode: str = "structured") -> TinyGPT:
