@@ -15,7 +15,11 @@ from src.training import train
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Train baseline or structured GPT")
-    parser.add_argument("--mode", choices=["baseline", "structured"], required=True)
+    parser.add_argument(
+        "--mode",
+        choices=["baseline", "baseline_ln", "learned_control", "structured"],
+        required=True,
+    )
     parser.add_argument("--steps", type=int, default=None, help="override max_steps")
     parser.add_argument("--config", default=None, help="path to YAML config")
     parser.add_argument("--seed", type=int, default=None, help="override seed")

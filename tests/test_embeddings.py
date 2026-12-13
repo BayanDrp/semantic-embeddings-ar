@@ -3,7 +3,9 @@ import torch
 
 from src.embeddings import (
     BaselineEmbedding,
+    BaselineLNEmbedding,
     FeatureSchema,
+    LearnedControlEmbedding,
     StructuredEmbedding,
     build_embedding,
     structured_prefix,
@@ -104,11 +106,33 @@ def test_baseline_ignores_features() -> None:
     assert torch.equal(out, plain)
 
 
+def test_control_embeddings() -> None:
+    ids = make_ids()
+
+    baseline_ln = BaselineLNEmbedding(VOCAB, D_MODEL)
+    learned_control = LearnedControlEmbedding(VOCAB, D_MODEL, control_dims=10)
+
+    baseline_ln_out = baseline_ln(ids)
+    control_out = learned_control(ids)
+    control_ablated = learned_control.ablated(ids)
+
+    assert baseline_ln_out.shape == (BATCH, TIME, D_MODEL)
+    assert baseline_ln.fixed_dims == 0
+    assert learned_control.fixed_dims == 10
+    assert control_out.shape == (BATCH, TIME, D_MODEL)
+    assert torch.count_nonzero(control_ablated[..., :10]) == 0
+    assert not torch.equal(control_out[..., :10], control_ablated[..., :10])
+
+
 def test_factory_returns_expected_types() -> None:
     baseline = build_embedding("baseline", VOCAB, D_MODEL)
+    baseline_ln = build_embedding("baseline_ln", VOCAB, D_MODEL)
+    learned_control = build_embedding("learned_control", VOCAB, D_MODEL)
     structured = build_embedding("structured", VOCAB, D_MODEL, arch="B")
 
     assert isinstance(baseline, BaselineEmbedding)
+    assert isinstance(baseline_ln, BaselineLNEmbedding)
+    assert isinstance(learned_control, LearnedControlEmbedding)
     assert isinstance(structured, StructuredEmbedding)
 
     with pytest.raises(ValueError):

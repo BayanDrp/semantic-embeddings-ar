@@ -139,6 +139,72 @@ class BaselineEmbedding(nn.Module):
         return self.token(input_ids)
 
 
+class BaselineLNEmbedding(nn.Module):
+    """Baseline with LayerNorm over all learned embedding dimensions."""
+
+    def __init__(self, vocab_size: int, d_model: int) -> None:
+        super().__init__()
+        self.d_model = d_model
+        self.fixed_dims = 0
+        self.learned_dims = d_model
+        self.arch = "none"
+        self.scale = 0.0
+        self.token = nn.Embedding(vocab_size, d_model)
+        self.norm = nn.LayerNorm(d_model)
+
+    def forward(self, input_ids: Tensor, feat: Any | None = None) -> Tensor:
+        return self.norm(self.token(input_ids))
+
+    def ablated(self, input_ids: Tensor, feat: Any | None = None) -> Tensor:
+        return self.norm(self.token(input_ids))
+
+
+class LearnedControlEmbedding(nn.Module):
+    """Architecture matched control with 10 learned dims in the prefix slot.
+
+    The first 10 dims are learned, not morphological, but receive the same
+    scale, LayerNorm scope, position scope, and dropout scope as Structured.
+    """
+
+    def __init__(
+        self,
+        vocab_size: int,
+        d_model: int,
+        control_dims: int = 10,
+        scale: float = 2.0,
+    ) -> None:
+        super().__init__()
+
+        learned = d_model - control_dims
+        if learned <= 0:
+            raise ValueError("d_model must be larger than control_dims")
+
+        self.d_model = d_model
+        self.fixed_dims = control_dims
+        self.learned_dims = learned
+        self.arch = "learned_control"
+        self.scale = float(scale)
+
+        self.control = nn.Embedding(vocab_size, control_dims)
+        self.token = nn.Embedding(vocab_size, learned)
+        self.norm = nn.LayerNorm(learned)
+
+    def _learned(self, input_ids: Tensor) -> Tensor:
+        return self.norm(self.token(input_ids))
+
+    def forward(self, input_ids: Tensor, feat: Any | None = None) -> Tensor:
+        control = self.scale * self.control(input_ids)
+        return torch.cat([control, self._learned(input_ids)], dim=-1)
+
+    def ablated(self, input_ids: Tensor, feat: Any | None = None) -> Tensor:
+        control = torch.zeros(
+            (*input_ids.shape, self.fixed_dims),
+            dtype=torch.float32,
+            device=input_ids.device,
+        )
+        return torch.cat([control, self._learned(input_ids)], dim=-1)
+
+
 def build_embedding(
     mode: str,
     vocab_size: int,
@@ -147,9 +213,18 @@ def build_embedding(
     scale: float = 2.0,
 ) -> nn.Module:
     """Factory used by train.py and probe.py."""
-    value = mode.lower()
+    value = mode.lower().replace("_", "-")
+
     if value == "baseline":
         return BaselineEmbedding(vocab_size, d_model)
+    if value == "baseline-ln":
+        return BaselineLNEmbedding(vocab_size, d_model)
+    if value == "learned-control":
+        return LearnedControlEmbedding(vocab_size, d_model, control_dims=10, scale=scale)
     if value == "structured":
         return StructuredEmbedding(vocab_size, d_model, arch=arch, scale=scale)
-    raise ValueError(f"unknown embedding mode {mode!r}, expected baseline or structured")
+
+    raise ValueError(
+        f"unknown embedding mode {mode!r}, expected baseline, baseline_ln, "
+        "learned_control, or structured"
+    )

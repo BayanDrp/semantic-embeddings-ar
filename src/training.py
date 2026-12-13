@@ -57,8 +57,8 @@ def evaluate_loss(
 ) -> float:
     was_training = model.training
     model.eval()
-    total = 0.0
-    batches = 0
+    total_loss = 0.0
+    total_tokens = 0
 
     with torch.no_grad():
         for index, batch in enumerate(loader):
@@ -70,16 +70,17 @@ def evaluate_loss(
             feat = batch["feat"].to(device) if mode == "structured" else None
 
             logits = model(input_ids, feat)
-            loss = torch.nn.functional.cross_entropy(
+            loss_sum = torch.nn.functional.cross_entropy(
                 logits.reshape(-1, logits.size(-1)),
                 labels.reshape(-1),
+                reduction="sum",
             )
-            total += float(loss.item())
-            batches += 1
+            total_loss += float(loss_sum.item())
+            total_tokens += int(labels.numel())
 
     if was_training:
         model.train()
-    return total / max(1, batches)
+    return total_loss / max(1, total_tokens)
 
 
 def train(
@@ -90,8 +91,9 @@ def train(
     val_fraction: float = 0.1,
     eval_every: int = 200,
 ) -> list[dict[str, Any]]:
-    if mode not in {"baseline", "structured"}:
-        raise ValueError(f"unknown mode {mode!r}, expected baseline or structured")
+    valid_modes = {"baseline", "baseline_ln", "learned_control", "structured"}
+    if mode not in valid_modes:
+        raise ValueError(f"unknown mode {mode!r}, expected one of {sorted(valid_modes)}")
 
     cache_path = Path(cfg.data_cache)
     if not cache_path.exists() or cache_path.stat().st_size == 0:

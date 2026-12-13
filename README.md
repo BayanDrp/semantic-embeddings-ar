@@ -6,9 +6,9 @@ A small experiment testing whether Arabic morphology can be forced into the firs
 
 ## Verification
 
-CI passes on `master`. The workflow installs Python dependencies and CamelTools data, runs a compile check, and runs the test suite. Current test count is 27.
+CI passes on `master`. The workflow installs Python dependencies and CamelTools data, runs a compile check, and runs the test suite. Current test count is 30.
 
-The current results use commit `8efc33f`, which includes the fixed morphology prefix and two GPU support through `DataParallel`.
+Committed summaries are stored in `results/`. Each summary records the source commit used to generate it. The scaling and strict probe summaries were generated from commits `8efc33f` and `0c77941`. The multiseed summary was generated from commit `d8e63ab`.
 
 ## Hypothesis
 
@@ -251,18 +251,20 @@ outputs_scaling/linear_probe_strict_60m.json
 
 Three GPT seeds were run for baseline and structured at 5M and 60M. Everything else was fixed: data, tokenizer, architecture, 10,000 steps, evaluation split, and 2xT4 GPUs with DataParallel.
 
-Values are mean +/- standard deviation. The 95 percent confidence interval is computed over the three seeds.
+Values are mean +/- standard deviation. Confidence intervals use Student's t with two degrees of freedom, and the delta interval is paired by seed.
 
 | Scale | Metric | baseline mean +/- std | structured mean +/- std | delta mean | delta 95 CI |
 |---|---|---:|---:|---:|---:|
-| 5M | final validation loss | 5.3167 +/- 0.0098 | 5.0474 +/- 0.0049 | 0.2693 | 0.0133 |
-| 5M | min validation loss | 5.3160 +/- 0.0101 | 5.0470 +/- 0.0054 | 0.2690 | 0.0140 |
-| 5M | final train loss | 5.2859 +/- 0.0196 | 5.0055 +/- 0.0215 | 0.2804 | 0.0072 |
-| 5M | last 100 train avg | 5.2780 +/- 0.0173 | 5.0090 +/- 0.0154 | 0.2690 | 0.0176 |
-| 60M | final validation loss | 4.4203 +/- 0.0065 | 4.1731 +/- 0.0310 | 0.2472 | 0.0424 |
-| 60M | min validation loss | 4.4203 +/- 0.0065 | 4.1729 +/- 0.0313 | 0.2474 | 0.0427 |
-| 60M | final train loss | 4.2102 +/- 0.0536 | 3.9449 +/- 0.0431 | 0.2653 | 0.0195 |
-| 60M | last 100 train avg | 4.1707 +/- 0.0148 | 3.9215 +/- 0.0087 | 0.2491 | 0.0076 |
+| 5M | final validation loss | 5.3167 +/- 0.0098 | 5.0474 +/- 0.0049 | 0.2693 | [0.2401, 0.2986] |
+| 5M | last 5 validation avg | 5.3439 +/- 0.0079 | 5.0754 +/- 0.0054 | 0.2685 | [0.2387, 0.2982] |
+| 5M | min validation loss | 5.3160 +/- 0.0101 | 5.0470 +/- 0.0054 | 0.2690 | [0.2383, 0.2997] |
+| 5M | final train loss | 5.2859 +/- 0.0196 | 5.0055 +/- 0.0215 | 0.2804 | [0.2646, 0.2961] |
+| 5M | last 100 train avg | 5.2780 +/- 0.0173 | 5.0090 +/- 0.0154 | 0.2690 | [0.2304, 0.3077] |
+| 60M | final validation loss | 4.4203 +/- 0.0065 | 4.1731 +/- 0.0310 | 0.2472 | [0.1541, 0.3402] |
+| 60M | last 5 validation avg | 4.4583 +/- 0.0075 | 4.2109 +/- 0.0281 | 0.2474 | [0.1590, 0.3359] |
+| 60M | min validation loss | 4.4203 +/- 0.0065 | 4.1729 +/- 0.0313 | 0.2474 | [0.1536, 0.3412] |
+| 60M | final train loss | 4.2102 +/- 0.0536 | 3.9449 +/- 0.0431 | 0.2653 | [0.2226, 0.3080] |
+| 60M | last 100 train avg | 4.1707 +/- 0.0148 | 3.9215 +/- 0.0087 | 0.2491 | [0.2325, 0.2658] |
 
 Per seed final validation loss:
 
@@ -310,7 +312,8 @@ Masbah, A., Ababou, N., & Mazroui, A. (2024). *A Morphological Word Embedding fo
 ## How to reproduce
 
 ```bash
-cd "/home/katcho/Documents/Projects/bayan Drp/semantic-embeddings-ar"
+git clone https://github.com/BayanDrp/semantic-embeddings-ar
+cd semantic-embeddings-ar
 
 python3 -m pytest tests -q
 python3 scripts/train_tokenizer.py
@@ -367,6 +370,8 @@ outputs_final_fixed/   3 seeds at 10,000 steps, fixed token split
 outputs_fixed_1000/    3 seeds at 1,000 steps, fixed token split
 outputs_scaling/    5M to 60M scaling sweep, seed 42
 outputs_multiseed/  5M and 60M, three seeds, 2xT4
+
+results/             committed summaries with source commit, metrics, and configs
 ```
 
 These folders are ignored by git.

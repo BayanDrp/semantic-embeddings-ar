@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from scipy.stats import t
+
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -15,7 +17,7 @@ if str(ROOT) not in sys.path:
 SCALES = ("5m", "60m")
 SEEDS = (1, 2, 3)
 MODES = ("baseline", "structured")
-METRICS = ("final_val", "min_val", "final", "last100")
+METRICS = ("final_val", "last5_val", "min_val", "final", "last100")
 
 
 def curve_metrics(path: Path) -> dict[str, float]:
@@ -38,18 +40,33 @@ def curve_metrics(path: Path) -> dict[str, float]:
         "final": losses[-1],
         "last100": statistics.mean(losses[-100:]),
         "final_val": val_losses[-1],
+        "last5_val": statistics.mean(val_losses[-5:]),
         "min_val": min(val_losses),
     }
 
 
-def summarize(values: list[float]) -> dict[str, float]:
+def summarize(values: list[float]) -> dict[str, Any]:
+    if not values:
+        raise ValueError("cannot summarize empty values")
+
+    n = len(values)
     mean = statistics.mean(values)
-    std = statistics.stdev(values) if len(values) > 1 else 0.0
-    ci95 = 1.96 * std / math.sqrt(len(values)) if values else 0.0
+
+    if n < 2:
+        std = None
+        ci95 = None
+    else:
+        std = statistics.stdev(values)
+        critical = float(t.ppf(0.975, df=n - 1))
+        ci95 = critical * std / math.sqrt(n)
+
     return {
+        "n": n,
         "mean": mean,
         "std": std,
         "ci95": ci95,
+        "ci95_low": mean - ci95 if ci95 is not None else None,
+        "ci95_high": mean + ci95 if ci95 is not None else None,
         "min": min(values),
         "max": max(values),
     }
