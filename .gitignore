@@ -15,6 +15,7 @@ outputs_final_fixed/
 outputs_fixed_1000/
 outputs_scaling/
 outputs_multiseed/
+outputs_ln_control/
 
 # Python
 __pycache__/

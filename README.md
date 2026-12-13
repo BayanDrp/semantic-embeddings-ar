@@ -285,6 +285,46 @@ Full results are stored in:
 outputs_multiseed/results.json
 ```
 
+### LayerNorm control
+
+This experiment isolates the LayerNorm confound at 5M. Three GPT seeds were run for four conditions:
+
+| Condition | learned dims | LayerNorm | prefix | position and dropout |
+|---|---:|---|---|---|
+| baseline | 256 | no | none | all learned dims |
+| baseline_ln | 256 | yes, all 256 | none | all learned dims |
+| learned_control | 256 split 10 + 246 | yes, on 246 | 10 learned dims | only 246 learned dims |
+| structured | 246 | yes, on 246 | 10 fixed morphology dims | only 246 learned dims |
+
+Final validation loss, mean +/- standard deviation over three seeds:
+
+| Condition | final validation loss |
+|---|---:|
+| baseline | 5.3167 +/- 0.0098 |
+| baseline_ln | 5.3465 +/- 0.0023 |
+| learned_control | 5.3595 +/- 0.0174 |
+| structured | 5.0474 +/- 0.0049 |
+
+Paired gains, positive means the first condition is better:
+
+| Comparison | gain mean | 95 percent CI |
+|---|---:|---:|
+| baseline over baseline_ln | -0.0297 | [-0.0595, 0.0001] |
+| baseline over learned_control | -0.0428 | [-0.0957, 0.0101] |
+| baseline over structured | 0.2693 | [0.2401, 0.2986] |
+| baseline_ln over structured | 0.2990 | [0.2848, 0.3133] |
+| learned_control over structured | 0.3121 | [0.2812, 0.3429] |
+
+LayerNorm alone did not improve validation loss. The learned 10 dimensional control did not improve it either. Structured is clearly better than both controls. This shows that the gain is not explained by LayerNorm or by the architectural split alone.
+
+This isolates LayerNorm and the learned control. It does not yet test shuffled morphology or document level splits.
+
+Committed summary:
+
+```text
+results/layernorm_control_summary.json
+```
+
 ## Limitations
 
 - This is one corpus, not a general claim about all Arabic.
@@ -342,6 +382,15 @@ For the multi seed sweep:
 python3 scripts/aggregate_multiseed.py --output-dir outputs_multiseed
 ```
 
+For the LayerNorm control sweep:
+
+```bash
+python3 scripts/train.py --mode baseline_ln --steps 10000
+python3 scripts/train.py --mode learned_control --steps 10000
+python3 scripts/train.py --mode structured --steps 10000
+python3 scripts/aggregate_layernorm.py --output-dir outputs_ln_control
+```
+
 For exploratory linear probes:
 
 ```bash
@@ -370,6 +419,7 @@ outputs_final_fixed/   3 seeds at 10,000 steps, fixed token split
 outputs_fixed_1000/    3 seeds at 1,000 steps, fixed token split
 outputs_scaling/    5M to 60M scaling sweep, seed 42
 outputs_multiseed/  5M and 60M, three seeds, 2xT4
+outputs_ln_control/  5M LayerNorm and learned control sweep, three seeds
 
 results/             committed summaries with source commit, metrics, and configs
 ```
