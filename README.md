@@ -247,6 +247,42 @@ outputs_scaling/linear_probe_strict_30m.json
 outputs_scaling/linear_probe_strict_60m.json
 ```
 
+### Multi seed LM validation
+
+Three GPT seeds were run for baseline and structured at 5M and 60M. Everything else was fixed: data, tokenizer, architecture, 10,000 steps, evaluation split, and 2xT4 GPUs with DataParallel.
+
+Values are mean +/- standard deviation. The 95 percent confidence interval is computed over the three seeds.
+
+| Scale | Metric | baseline mean +/- std | structured mean +/- std | delta mean | delta 95 CI |
+|---|---|---:|---:|---:|---:|
+| 5M | final validation loss | 5.3167 +/- 0.0098 | 5.0474 +/- 0.0049 | 0.2693 | 0.0133 |
+| 5M | min validation loss | 5.3160 +/- 0.0101 | 5.0470 +/- 0.0054 | 0.2690 | 0.0140 |
+| 5M | final train loss | 5.2859 +/- 0.0196 | 5.0055 +/- 0.0215 | 0.2804 | 0.0072 |
+| 5M | last 100 train avg | 5.2780 +/- 0.0173 | 5.0090 +/- 0.0154 | 0.2690 | 0.0176 |
+| 60M | final validation loss | 4.4203 +/- 0.0065 | 4.1731 +/- 0.0310 | 0.2472 | 0.0424 |
+| 60M | min validation loss | 4.4203 +/- 0.0065 | 4.1729 +/- 0.0313 | 0.2474 | 0.0427 |
+| 60M | final train loss | 4.2102 +/- 0.0536 | 3.9449 +/- 0.0431 | 0.2653 | 0.0195 |
+| 60M | last 100 train avg | 4.1707 +/- 0.0148 | 3.9215 +/- 0.0087 | 0.2491 | 0.0076 |
+
+Per seed final validation loss:
+
+| Seed | Scale | baseline | structured | delta |
+|---:|---|---:|---:|---:|
+| 1 | 5M | 5.3278 | 5.0453 | 0.2825 |
+| 2 | 5M | 5.3093 | 5.0439 | 0.2654 |
+| 3 | 5M | 5.3130 | 5.0531 | 0.2599 |
+| 1 | 60M | 4.4204 | 4.1724 | 0.2480 |
+| 2 | 60M | 4.4268 | 4.1425 | 0.2843 |
+| 3 | 60M | 4.4139 | 4.2045 | 0.2094 |
+
+Structured wins in all six seed scale comparisons. The validation loss advantage is stable across seeds at both 5M and 60M.
+
+Full results are stored in:
+
+```text
+outputs_multiseed/results.json
+```
+
 ## Limitations
 
 - This is one corpus, not a general claim about all Arabic.
@@ -297,6 +333,12 @@ For the scaling sweep:
 python3 scripts/aggregate_scaling.py --output-dir outputs_scaling
 ```
 
+For the multi seed sweep:
+
+```bash
+python3 scripts/aggregate_multiseed.py --output-dir outputs_multiseed
+```
+
 For exploratory linear probes:
 
 ```bash
@@ -323,7 +365,8 @@ outputs_10000/     10,000 step single run
 outputs_final/     3 seeds at 10,000 steps, held out validation
 outputs_final_fixed/   3 seeds at 10,000 steps, fixed token split
 outputs_fixed_1000/    3 seeds at 1,000 steps, fixed token split
-outputs_scaling/   5M to 60M scaling sweep, seed 42
+outputs_scaling/    5M to 60M scaling sweep, seed 42
+outputs_multiseed/  5M and 60M, three seeds, 2xT4
 ```
 
 These folders are ignored by git.
